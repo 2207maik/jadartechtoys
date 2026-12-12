@@ -205,7 +205,7 @@ export default function JadarTechtoysHome() {
             <img
               src="/logo-jadar-navidad.png"
               alt="JadarTechtoys"
-              className="h-11 sm:h-14 md:h-16 w-auto object-contain"
+              className="h-11 sm:h-20 md:h-26 w-auto object-contain"
             />
           </Link>
 
