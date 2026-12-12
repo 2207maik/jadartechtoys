@@ -48,7 +48,7 @@ import {
   clearAllOrdersCloud,
 } from '../../data/products';
 
-const ADMIN_PIN = '2026';
+const ADMIN_PIN = '2702';
 
 export default function JadarAdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
