@@ -102,15 +102,14 @@ export async function fetchProductsCloud(): Promise<Array<Product>> {
       .order('created_at', { ascending: false });
 
     if (!error && data) {
-      if (data.length === 0) {
-        await supabase.from('products').insert(INITIAL_PRODUCTS.map(mapProductToRow));
-        return INITIAL_PRODUCTS;
-      }
-      return data.map(mapRowToProduct);
+      const mapped = data.map(mapRowToProduct);
+      saveStoredProducts(mapped);
+      return mapped;
     }
   }
   return getStoredProducts();
 }
+
 
 export async function upsertProductCloud(product: Product) {
   if (isSupabaseConfigured && supabase) {
