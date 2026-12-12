@@ -349,7 +349,7 @@ export default function JadarTechtoysHome() {
             Juguetes 🎁 Tecnologia 
           </h2>
           <div className="flex flex-wrap gap-2">
-            {['Todos', 'Televisores', 'Accesorios', 'Jugueteria', 'Gamers'].map(
+            {['Todos', 'Televisores', 'Accesorios', 'Jugueteria', 'Gamers', 'Tablet y Celulares'].map(
               (cat) => (
                 <button
                   key={cat}
