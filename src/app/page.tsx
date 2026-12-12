@@ -27,6 +27,8 @@ import {
   DEFAULT_CATEGORIES,
   getStoredProducts,
   getStoredCategories,
+  fetchProductsCloud,
+  fetchCategoriesCloud,
   registerOrderAndDeductStock,
 } from '../data/products';
 
@@ -54,9 +56,15 @@ export default function JadarTechtoysHome() {
   const [paymentMethod, setPaymentMethod] = useState<'Efectivo' | 'Transferencia' | 'Contra Entrega'>('Transferencia');
   const [deliveryMethod, setDeliveryMethod] = useState<'Envío a Domicilio' | 'Recoge en Tienda'>('Envío a Domicilio');
 
-  useEffect(() => {
+    useEffect(() => {
     setProducts(getStoredProducts());
     setCategories(getStoredCategories());
+    fetchProductsCloud().then((cloudProds) => {
+      if (cloudProds.length > 0) setProducts(cloudProds);
+    });
+    fetchCategoriesCloud().then((cloudCats) => {
+      if (cloudCats.length > 0) setCategories(cloudCats);
+    });
   }, []);
 
   const filteredProducts = products.filter((p) => {

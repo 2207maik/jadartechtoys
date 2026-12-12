@@ -1,10 +1,13 @@
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
+
 export const DEFAULT_CATEGORIES: Array<string> = [
   'Juguetes',
   'Forros y Vidrios',
   'Cargadores y Cables',
   'Bafles y Audio',
-  'Televisores y Video',
-  'Accesorios Tech',
+  'Televisores',
+  'Accesorios',
+  'Tablets y Celulares',
 ];
 
 export interface Product {
@@ -69,7 +72,7 @@ export const INITIAL_PRODUCTS: Array<Product> = [
   {
     id: 'jt-02',
     name: 'Smart TV 43" 4K UHD Frameless',
-    category: 'Televisores y Video',
+    category: 'Televisores',
     ageRange: 'Hogar Tech',
     price: 1190000,
     oldPrice: 1380000,
@@ -125,6 +128,162 @@ export const INITIAL_PRODUCTS: Array<Product> = [
 export const STORAGE_KEY = 'jadartechtoys_catalog_v4';
 export const CATEGORIES_STORAGE_KEY = 'jadartechtoys_categories_v1';
 export const ORDERS_STORAGE_KEY = 'jadartechtoys_orders_v1';
+
+function mapRowToProduct(row: Record<string, unknown>): Product {
+  return {
+    id: String(row.id),
+    name: String(row.name),
+    category: String(row.category),
+    ageRange: String(row.age_range || 'Todo público'),
+    price: Number(row.price || 0),
+    oldPrice: row.old_price ? Number(row.old_price) : undefined,
+    cost: Number(row.cost || 0),
+    stock: Number(row.stock ?? 0),
+    image: String(row.image || ''),
+    badge: row.badge ? String(row.badge) : undefined,
+    isStarToy: Boolean(row.is_star_toy),
+    description: String(row.description || ''),
+    specs: (row.specs as Product['specs']) || {
+      battery: 'Estándar',
+      connectivity: 'Universal',
+      smartFeature: 'Garantía JadarTechtoys',
+    },
+  };
+}
+
+function mapProductToRow(p: Product) {
+  return {
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    age_range: p.ageRange,
+    price: p.price,
+    old_price: p.oldPrice ?? null,
+    cost: p.cost ?? 0,
+    stock: p.stock ?? 0,
+    image: p.image,
+    badge: p.badge ?? null,
+    is_star_toy: p.isStarToy ?? false,
+    description: p.description,
+    specs: p.specs,
+  };
+}
+
+export async function fetchProductsCloud(): Promise<Array<Product>> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('products')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (!error && data) {
+      if (data.length === 0) {
+        await supabase.from('products').insert(INITIAL_PRODUCTS.map(mapProductToRow));
+        return INITIAL_PRODUCTS;
+      }
+      return data.map(mapRowToProduct);
+    }
+  }
+  return getStoredProducts();
+}
+
+export async function upsertProductCloud(product: Product) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('products').upsert(mapProductToRow(product));
+  }
+}
+
+export async function deleteProductCloud(id: string) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('products').delete().eq('id', id);
+  }
+}
+
+export async function fetchCategoriesCloud(): Promise<Array<string>> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('categories')
+      .select('name')
+      .order('created_at', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      return data.map((r) => String(r.name));
+    }
+  }
+  return getStoredCategories();
+}
+
+export async function addCategoryCloud(name: string) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('categories').upsert({ name });
+  }
+}
+
+export async function deleteCategoryCloud(name: string) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('categories').delete().eq('name', name);
+  }
+}
+
+export async function fetchOrdersCloud(): Promise<Array<OrderRecord>> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('orders')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (!error && data) {
+      return data.map((r) => ({
+        id: String(r.id),
+        date: String(r.date),
+        customerName: String(r.customer_name),
+        customerCity: String(r.customer_city),
+        customerAddress: String(r.customer_address),
+        paymentMethod: r.payment_method as OrderRecord['paymentMethod'],
+        deliveryMethod: r.delivery_method as OrderRecord['deliveryMethod'],
+        items: (r.items as OrderRecord['items']) || [],
+        total: Number(r.total || 0),
+        profit: Number(r.profit || 0),
+        status: (r.status as OrderRecord['status']) || 'Pendiente',
+      }));
+    }
+  }
+  return getStoredOrders();
+}
+
+export async function updateOrderStatusCloud(id: string, status: OrderRecord['status']) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('orders').update({ status }).eq('id', id);
+  }
+}
+
+export async function registerOrderCloud(order: OrderRecord, updatedProducts: Array<Product>) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('orders').insert({
+      id: order.id,
+      date: order.date,
+      customer_name: order.customerName,
+      customer_city: order.customerCity,
+      customer_address: order.customerAddress,
+      payment_method: order.paymentMethod,
+      delivery_method: order.deliveryMethod,
+      items: order.items,
+      total: order.total,
+      profit: order.profit,
+      status: order.status,
+    });
+
+    for (const bought of order.items) {
+      const target = updatedProducts.find((p) => p.id === bought.productId);
+      if (target) {
+        await supabase
+          .from('products')
+          .update({ stock: target.stock })
+          .eq('id', target.id);
+      }
+    }
+  }
+}
 
 export function getStoredCategories(): Array<string> {
   if (typeof window === 'undefined') return DEFAULT_CATEGORIES;
@@ -191,5 +350,7 @@ export function registerOrderAndDeductStock(order: OrderRecord) {
 
   const currentOrders = getStoredOrders();
   saveStoredOrders([order, ...currentOrders]);
+
+  registerOrderCloud(order, updatedProducts);
   return updatedProducts;
 }
