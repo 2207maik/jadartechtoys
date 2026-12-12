@@ -35,9 +35,20 @@ import {
   saveStoredCategories,
   getStoredOrders,
   saveStoredOrders,
+  fetchProductsCloud,
+  upsertProductCloud,
+  deleteProductCloud,
+  fetchCategoriesCloud,
+  addCategoryCloud,
+  deleteCategoryCloud,
+  fetchOrdersCloud,
+  updateOrderStatusCloud,
+  updateOrderCloud,
+  deleteOrderCloud,
+  clearAllOrdersCloud,
 } from '../../data/products';
 
-const ADMIN_PIN = '2702';
+const ADMIN_PIN = '2026';
 
 export default function JadarAdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -51,6 +62,7 @@ export default function JadarAdminPage() {
   const [orders, setOrders] = useState<Array<OrderRecord>>([]);
   const [savedNotice, setSavedNotice] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingOrder, setEditingOrder] = useState<OrderRecord | null>(null);
 
   const [name, setName] = useState('');
   const [category, setCategory] = useState<string>('Juguetes');
@@ -72,6 +84,10 @@ export default function JadarAdminPage() {
     setProducts(getStoredProducts());
     setCategories(getStoredCategories());
     setOrders(getStoredOrders());
+
+    fetchProductsCloud().then(setProducts);
+    fetchCategoriesCloud().then(setCategories);
+    fetchOrdersCloud().then(setOrders);
   }, []);
   const handlePinChange = (val: string) => {
     const clean = val.replace(/\D/g, '').slice(0, 4);
@@ -111,6 +127,7 @@ export default function JadarAdminPage() {
     const updated = [...categories, clean];
     setCategories(updated);
     saveStoredCategories(updated);
+    addCategoryCloud(clean);
     setCategory(clean);
     setNewCategoryName('');
     notifySaved();
@@ -121,6 +138,7 @@ export default function JadarAdminPage() {
     const updated = categories.filter((c) => c !== catToRemove);
     setCategories(updated);
     saveStoredCategories(updated);
+    deleteCategoryCloud(catToRemove);
     if (category === catToRemove) setCategory(updated[0]);
     notifySaved();
   };
@@ -159,7 +177,6 @@ export default function JadarAdminPage() {
     setSmartFeature(item.specs?.smartFeature || 'Garantía certificada');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -228,6 +245,7 @@ export default function JadarAdminPage() {
 
     setProducts(updated);
     saveStoredProducts(updated);
+    upsertProductCloud(productData);
     notifySaved();
     resetForm();
   };
@@ -238,6 +256,8 @@ export default function JadarAdminPage() {
     );
     setProducts(updated);
     saveStoredProducts(updated);
+    const changed = updated.find((p) => p.id === id);
+    if (changed) upsertProductCloud(changed);
     notifySaved();
   };
 
@@ -255,6 +275,36 @@ export default function JadarAdminPage() {
     );
     setOrders(updated);
     saveStoredOrders(updated);
+    const changedOrder = updated.find((o) => o.id === id);
+    if (changedOrder) updateOrderStatusCloud(id, changedOrder.status);
+    notifySaved();
+  };
+
+  const handleDeleteOrder = (id: string) => {
+    if (!window.confirm('¿Eliminar esta orden de prueba de la contabilidad?')) return;
+    const updated = orders.filter((o) => o.id !== id);
+    setOrders(updated);
+    saveStoredOrders(updated);
+    deleteOrderCloud(id);
+    notifySaved();
+  };
+
+  const handleResetAllOrders = () => {
+    if (!window.confirm('⚠️ ¿Estás seguro de borrar TODAS las ventas de prueba y dejar la contabilidad en $0?')) return;
+    setOrders([]);
+    saveStoredOrders([]);
+    clearAllOrdersCloud();
+    notifySaved();
+  };
+
+  const handleSaveOrderEdit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingOrder) return;
+    const updated = orders.map((o) => (o.id === editingOrder.id ? editingOrder : o));
+    setOrders(updated);
+    saveStoredOrders(updated);
+    updateOrderCloud(editingOrder);
+    setEditingOrder(null);
     notifySaved();
   };
 
@@ -307,6 +357,7 @@ export default function JadarAdminPage() {
     const updated = products.filter((p) => p.id !== id);
     setProducts(updated);
     saveStoredProducts(updated);
+    deleteProductCloud(id);
     if (editingId === id) resetForm();
     notifySaved();
   };
@@ -393,48 +444,50 @@ export default function JadarAdminPage() {
   const totalUnitsInStock = products.reduce((acc, p) => acc + (p.stock ?? 0), 0);
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-emerald-50/30 text-slate-800 p-4 md:p-8">
+    <div className="min-h-screen w-full overflow-x-hidden bg-gradient-to-b from-sky-50 via-white to-emerald-50/30 text-slate-800 p-3 sm:p-6 md:p-8">
       <div className="max-w-6xl mx-auto">
-        <div className="flex flex-wrap items-center justify-between gap-4 bg-white p-5 rounded-3xl shadow-sm border border-sky-100 mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-white p-4 sm:p-5 rounded-3xl shadow-sm border border-sky-100 mb-6">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-red-500 to-amber-400 flex items-center justify-center text-white font-black text-xl">
-              J
-            </div>
+            <img
+              src="/logo-jadar-navidad.png"
+              alt="JadarTechtoys"
+              className="h-11 sm:h-12 w-auto object-contain"
+            />
             <div>
-              <h1 className="text-xl font-black text-slate-900">
-                Panel Empresarial • JadarTechtoys
+              <h1 className="text-base sm:text-xl font-black text-slate-900">
+                Panel Empresarial
               </h1>
-              <p className="text-xs text-slate-500">
-                Control de catálogo, categorías, bodega e ingresos
+              <p className="text-[11px] sm:text-xs text-slate-500">
+                Catálogo, bodega y contabilidad en tiempo real
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             {savedNotice && (
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-1.5 rounded-full">
+              <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-100 px-3 py-1.5 rounded-full">
                 <CheckCircle2 className="w-4 h-4" /> Guardado
               </span>
             )}
             <Link
               href="/"
-              className="flex items-center gap-1.5 text-xs font-extrabold text-white bg-emerald-500 hover:bg-emerald-600 px-4 py-2.5 rounded-xl shadow-sm transition"
+              className="flex items-center gap-1.5 text-xs font-extrabold text-white bg-emerald-500 hover:bg-emerald-600 px-3.5 py-2.5 rounded-xl shadow-sm transition"
             >
               <ArrowLeft className="w-4 h-4" /> Ver Tienda
             </Link>
             <button
               onClick={handleLogout}
-              className="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-red-50 hover:text-red-500 px-3.5 py-2.5 rounded-xl transition"
+              className="flex items-center gap-1.5 text-xs font-bold text-slate-600 bg-slate-100 hover:bg-red-50 hover:text-red-500 px-3 py-2.5 rounded-xl transition"
             >
               <LogOut className="w-4 h-4" /> Salir
             </button>
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-2 mb-8">
+        <div className="flex items-center gap-2 overflow-x-auto pb-2 mb-6">
           <button
             onClick={() => setActiveTab('productos')}
-            className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-extrabold transition ${
+            className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition ${
               activeTab === 'productos'
                 ? 'bg-red-500 text-white shadow-md shadow-red-200'
                 : 'bg-white text-slate-600 border border-sky-100 hover:bg-sky-50'
@@ -444,7 +497,7 @@ export default function JadarAdminPage() {
           </button>
           <button
             onClick={() => setActiveTab('bodega')}
-            className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-extrabold transition ${
+            className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition ${
               activeTab === 'bodega'
                 ? 'bg-sky-500 text-white shadow-md shadow-sky-200'
                 : 'bg-white text-slate-600 border border-sky-100 hover:bg-sky-50'
@@ -454,7 +507,7 @@ export default function JadarAdminPage() {
           </button>
           <button
             onClick={() => setActiveTab('contabilidad')}
-            className={`flex items-center gap-2 px-5 py-3 rounded-2xl text-sm font-extrabold transition ${
+            className={`flex items-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition ${
               activeTab === 'contabilidad'
                 ? 'bg-emerald-500 text-white shadow-md shadow-emerald-200'
                 : 'bg-white text-slate-600 border border-sky-100 hover:bg-sky-50'
@@ -465,10 +518,10 @@ export default function JadarAdminPage() {
         </div>
 
         {activeTab === 'productos' && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 sm:gap-8">
             <form
               onSubmit={handleSaveProduct}
-              className="bg-white p-6 rounded-3xl shadow-md border border-sky-100 space-y-4 h-fit"
+              className="bg-white p-5 sm:p-6 rounded-3xl shadow-md border border-sky-100 space-y-4 h-fit"
             >
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-red-500 font-bold text-xs uppercase">
@@ -497,14 +550,13 @@ export default function JadarAdminPage() {
                 <input
                   type="text"
                   required
-                  placeholder="Ej. Bafle Cabina 15 Pulgadas / Forro iPhone 15"
+                  placeholder="Ej. Bafle Cabina 15 / Forro iPhone"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl bg-sky-50/70 border border-sky-200 text-sm"
                 />
               </div>
 
-              {/* Selector + Creador de Categorías Dinámicas */}
               <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
                 <label className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
                   <Tag className="w-3.5 h-3.5 text-red-500" /> Categoría
@@ -713,8 +765,8 @@ export default function JadarAdminPage() {
                 {editingId ? 'Guardar Cambios' : 'Publicar en JadarTechtoys'}
               </button>
             </form>
+
             <div className="lg:col-span-2 space-y-5">
-              {/* Gestor rápido de categorías */}
               <div className="bg-white p-4 rounded-2xl border border-sky-100 shadow-sm">
                 <p className="text-xs font-extrabold text-slate-700 uppercase mb-2.5">
                   Categorías Activas en la Tienda (clic en × para quitar)
@@ -764,7 +816,7 @@ export default function JadarAdminPage() {
                         alt={item.name}
                         className="w-16 h-16 rounded-xl object-cover bg-sky-50"
                       />
-                      <div>
+                                            <div>
                         <span className="text-[10px] font-bold uppercase text-sky-600">
                           {item.category} • Stock: {item.stock ?? 0}
                         </span>
@@ -799,10 +851,10 @@ export default function JadarAdminPage() {
           </div>
         )}
         {activeTab === 'bodega' && (
-          <div className="bg-white rounded-3xl p-6 shadow-md border border-sky-100 space-y-6">
+          <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-md border border-sky-100 space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-4">
               <div>
-                <h2 className="text-xl font-black text-slate-900">
+                <h2 className="text-lg sm:text-xl font-black text-slate-900">
                   Control de Bodega en Tiempo Real 📦
                 </h2>
                 <p className="text-xs text-slate-500">
@@ -815,9 +867,9 @@ export default function JadarAdminPage() {
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
+              <table className="w-full text-left text-xs sm:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-100 text-xs uppercase text-slate-400">
+                  <tr className="border-b border-slate-100 text-[11px] uppercase text-slate-400">
                     <th className="py-3 px-2">Producto</th>
                     <th className="py-3 px-2">Costo Unit.</th>
                     <th className="py-3 px-2">Precio Venta</th>
@@ -830,13 +882,13 @@ export default function JadarAdminPage() {
                     const currentStock = p.stock ?? 0;
                     return (
                       <tr key={p.id} className="hover:bg-sky-50/40">
-                        <td className="py-3 px-2 font-bold text-slate-800 flex items-center gap-3">
+                        <td className="py-3 px-2 font-bold text-slate-800 flex items-center gap-2.5">
                           <img
                             src={p.image}
                             alt={p.name}
-                            className="w-10 h-10 rounded-lg object-cover"
+                            className="w-10 h-10 rounded-lg object-cover shrink-0"
                           />
-                          <span>{p.name}</span>
+                          <span className="line-clamp-1">{p.name}</span>
                         </td>
                         <td className="py-3 px-2 text-slate-500">
                           ${(p.cost ?? 0).toLocaleString('es-CO')}
@@ -846,28 +898,28 @@ export default function JadarAdminPage() {
                         </td>
                         <td className="py-3 px-2">
                           {currentStock === 0 ? (
-                            <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-red-100 text-red-600">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-red-100 text-red-600">
                               Agotado (0)
                             </span>
                           ) : currentStock <= 3 ? (
-                            <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-amber-100 text-amber-700">
-                              Stock Bajo ({currentStock})
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-100 text-amber-700">
+                              Bajo ({currentStock})
                             </span>
                           ) : (
-                            <span className="px-2.5 py-1 rounded-full text-xs font-extrabold bg-emerald-100 text-emerald-700">
+                            <span className="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-100 text-emerald-700">
                               Disponible ({currentStock})
                             </span>
                           )}
                         </td>
                         <td className="py-3 px-2 text-right">
-                          <div className="inline-flex items-center gap-2 bg-slate-100 p-1 rounded-xl">
+                          <div className="inline-flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
                             <button
                               onClick={() => adjustStock(p.id, -1)}
                               className="w-7 h-7 rounded-lg bg-white font-black text-slate-700 hover:bg-red-50 hover:text-red-500"
                             >
                               -
                             </button>
-                            <span className="w-8 text-center font-black text-sm">
+                            <span className="w-7 text-center font-black text-xs sm:text-sm">
                               {currentStock}
                             </span>
                             <button
@@ -888,59 +940,67 @@ export default function JadarAdminPage() {
         )}
         {activeTab === 'contabilidad' && (
           <div className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <div className="bg-white p-5 rounded-3xl border border-sky-100 shadow-sm">
-                <span className="text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              <div className="bg-white p-4 sm:p-5 rounded-3xl border border-sky-100 shadow-sm">
+                <span className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
                   <DollarSign className="w-4 h-4 text-emerald-500" /> Ventas Totales
                 </span>
-                <p className="text-2xl font-black text-slate-900 mt-2">
+                <p className="text-lg sm:text-2xl font-black text-slate-900 mt-1.5">
                   ${totalRevenue.toLocaleString('es-CO')}
                 </p>
               </div>
-              <div className="bg-white p-5 rounded-3xl border border-sky-100 shadow-sm">
-                <span className="text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
-                  <TrendingUp className="w-4 h-4 text-sky-500" /> Ganancia Neta Est.
+              <div className="bg-white p-4 sm:p-5 rounded-3xl border border-sky-100 shadow-sm">
+                <span className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
+                  <TrendingUp className="w-4 h-4 text-sky-500" /> Ganancia Neta
                 </span>
-                <p className="text-2xl font-black text-emerald-600 mt-2">
+                <p className="text-lg sm:text-2xl font-black text-emerald-600 mt-1.5">
                   ${totalProfit.toLocaleString('es-CO')}
                 </p>
               </div>
-              <div className="bg-white p-5 rounded-3xl border border-sky-100 shadow-sm">
-                <span className="text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
-                  <ShoppingBag className="w-4 h-4 text-red-500" /> Pedidos Generados
+              <div className="bg-white p-4 sm:p-5 rounded-3xl border border-sky-100 shadow-sm">
+                <span className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
+                  <ShoppingBag className="w-4 h-4 text-red-500" /> Pedidos
                 </span>
-                <p className="text-2xl font-black text-slate-900 mt-2">
+                <p className="text-lg sm:text-2xl font-black text-slate-900 mt-1.5">
                   {orders.length}
                 </p>
               </div>
-              <div className="bg-white p-5 rounded-3xl border border-sky-100 shadow-sm">
-                <span className="text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
-                  <Warehouse className="w-4 h-4 text-amber-500" /> Inventario (Costo)
+              <div className="bg-white p-4 sm:p-5 rounded-3xl border border-sky-100 shadow-sm">
+                <span className="text-[11px] sm:text-xs font-bold text-slate-400 uppercase flex items-center gap-1">
+                  <Warehouse className="w-4 h-4 text-amber-500" /> Bodega (Costo)
                 </span>
-                <p className="text-2xl font-black text-slate-900 mt-2">
+                <p className="text-lg sm:text-2xl font-black text-slate-900 mt-1.5">
                   ${warehouseValue.toLocaleString('es-CO')}
                 </p>
               </div>
             </div>
 
-            <div className="bg-white p-6 rounded-3xl border border-sky-100 shadow-md">
+            <div className="bg-white p-4 sm:p-6 rounded-3xl border border-sky-100 shadow-md">
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <h3 className="text-lg font-black text-slate-900">
+                <h3 className="text-base sm:text-lg font-black text-slate-900">
                   Historial de Ventas, Pagos y Entregas 🧾
                 </h3>
                 {orders.length > 0 && (
-                  <button
-                    onClick={exportAccountingCSV}
-                    className="flex items-center gap-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold px-4 py-2.5 rounded-xl shadow-md shadow-emerald-100 transition"
-                  >
-                    <Download className="w-4 h-4" /> Descargar Excel (CSV)
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={exportAccountingCSV}
+                      className="flex items-center gap-1.5 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold px-3.5 py-2 rounded-xl shadow-sm transition"
+                    >
+                      <Download className="w-4 h-4" /> Excel (CSV)
+                    </button>
+                    <button
+                      onClick={handleResetAllOrders}
+                      className="flex items-center gap-1.5 bg-red-50 hover:bg-red-500 text-red-600 hover:text-white border border-red-200 text-xs font-extrabold px-3.5 py-2 rounded-xl transition"
+                    >
+                      <RotateCcw className="w-4 h-4" /> Reiniciar Ventas
+                    </button>
+                  </div>
                 )}
               </div>
 
               {orders.length === 0 ? (
                 <p className="text-sm text-slate-500 py-8 text-center">
-                  Aún no hay pedidos registrados. Cuando un cliente genere una orden en la tienda, aparecerá aquí automáticamente.
+                  Contabilidad en cero ($0). Cuando registres una venta en la tienda, aparecerá aquí automáticamente.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -952,7 +1012,7 @@ export default function JadarAdminPage() {
                         <th className="py-3 px-2">Productos</th>
                         <th className="py-3 px-2">Pago y Entrega</th>
                         <th className="py-3 px-2">Total / Utilidad</th>
-                        <th className="py-3 px-2 text-right">Estado</th>
+                        <th className="py-3 px-2 text-right">Acciones</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
@@ -996,16 +1056,35 @@ export default function JadarAdminPage() {
                             </span>
                           </td>
                           <td className="py-3 px-2 text-right">
-                            <button
-                              onClick={() => toggleOrderStatus(ord.id)}
-                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-extrabold transition ${
-                                ord.status === 'Completado'
-                                  ? 'bg-emerald-100 text-emerald-700'
-                                  : 'bg-amber-100 text-amber-700 hover:bg-emerald-50'
-                              }`}
-                            >
-                              <Check className="w-3 h-3" /> {ord.status}
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                onClick={() => toggleOrderStatus(ord.id)}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-extrabold transition ${
+                                  ord.status === 'Completado'
+                                    ? 'bg-emerald-100 text-emerald-700'
+                                    : 'bg-amber-100 text-amber-700 hover:bg-emerald-50'
+                                }`}
+                              >
+                                {ord.status === 'Completado' && (
+                                  <Check className="w-3 h-3" />
+                                )}
+                                {ord.status}
+                              </button>
+                              <button
+                                onClick={() => setEditingOrder(ord)}
+                                className="p-1.5 rounded-lg bg-sky-50 text-sky-600 hover:bg-sky-500 hover:text-white transition"
+                                title="Editar orden"
+                              >
+                                <Pencil className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                onClick={() => handleDeleteOrder(ord.id)}
+                                className="p-1.5 rounded-lg bg-red-50 text-red-500 hover:bg-red-500 hover:text-white transition"
+                                title="Eliminar orden"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}
@@ -1016,7 +1095,130 @@ export default function JadarAdminPage() {
             </div>
           </div>
         )}
+        {editingOrder && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
+            <form
+              onSubmit={handleSaveOrderEdit}
+              className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border border-sky-100 space-y-4"
+            >
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-lg font-black text-slate-900">
+                  Editar Orden {editingOrder.id}
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setEditingOrder(null)}
+                  className="p-1.5 rounded-full bg-slate-100 text-slate-600"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="space-y-3 text-xs">
+                <div>
+                  <label className="font-bold text-slate-700 block mb-1">
+                    Cliente
+                  </label>
+                  <input
+                    type="text"
+                    value={editingOrder.customerName}
+                    onChange={(e) =>
+                      setEditingOrder({
+                        ...editingOrder,
+                        customerName: e.target.value,
+                      })
+                    }
+                    className="w-full px-3 py-2 rounded-xl bg-sky-50/70 border border-sky-200"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Medio de Pago
+                    </label>
+                    <select
+                      value={editingOrder.paymentMethod}
+                      onChange={(e) =>
+                        setEditingOrder({
+                          ...editingOrder,
+                          paymentMethod: e.target
+                            .value as OrderRecord['paymentMethod'],
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-sky-50/70 border border-sky-200"
+                    >
+                      <option value="Transferencia">Transferencia</option>
+                      <option value="Efectivo">Efectivo</option>
+                      <option value="Contra Entrega">Contra Entrega</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Entrega
+                    </label>
+                    <select
+                      value={editingOrder.deliveryMethod}
+                      onChange={(e) =>
+                        setEditingOrder({
+                          ...editingOrder,
+                          deliveryMethod: e.target
+                            .value as OrderRecord['deliveryMethod'],
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-sky-50/70 border border-sky-200"
+                    >
+                      <option value="Envío a Domicilio">Envío a Domicilio</option>
+                      <option value="Recoge en Tienda">Recoge en Tienda</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Total Venta (COP)
+                    </label>
+                    <input
+                      type="number"
+                      value={editingOrder.total}
+                      onChange={(e) =>
+                        setEditingOrder({
+                          ...editingOrder,
+                          total: Number(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-sky-50/70 border border-sky-200"
+                    />
+                  </div>
+                  <div>
+                    <label className="font-bold text-slate-700 block mb-1">
+                      Ganancia Neta (COP)
+                    </label>
+                    <input
+                      type="number"
+                      value={editingOrder.profit}
+                      onChange={(e) =>
+                        setEditingOrder({
+                          ...editingOrder,
+                          profit: Number(e.target.value),
+                        })
+                      }
+                      className="w-full px-3 py-2 rounded-xl bg-sky-50/70 border border-sky-200"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-extrabold py-3 rounded-2xl text-sm transition"
+              >
+                Guardar Cambios
+              </button>
+            </form>
+          </div>
+        )}
       </div>
     </div>
   );
 }
+

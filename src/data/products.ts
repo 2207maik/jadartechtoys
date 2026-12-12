@@ -353,4 +353,34 @@ export function registerOrderAndDeductStock(order: OrderRecord) {
 
   registerOrderCloud(order, updatedProducts);
   return updatedProducts;
+  
+}
+export async function updateOrderCloud(order: OrderRecord) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase
+      .from('orders')
+      .update({
+        customer_name: order.customerName,
+        customer_city: order.customerCity,
+        customer_address: order.customerAddress,
+        payment_method: order.paymentMethod,
+        delivery_method: order.deliveryMethod,
+        total: order.total,
+        profit: order.profit,
+        status: order.status,
+      })
+      .eq('id', order.id);
+  }
+}
+
+export async function deleteOrderCloud(id: string) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('orders').delete().eq('id', id);
+  }
+}
+
+export async function clearAllOrdersCloud() {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('orders').delete().neq('id', '');
+  }
 }
