@@ -27,12 +27,16 @@ import {
 import {
   Product,
   OrderRecord,
+  SubcategoryItem,
   INITIAL_PRODUCTS,
   DEFAULT_CATEGORIES,
+  DEFAULT_SUBCATEGORIES,
   getStoredProducts,
   saveStoredProducts,
   getStoredCategories,
   saveStoredCategories,
+  getStoredSubcategories,
+  saveStoredSubcategories,
   getStoredOrders,
   saveStoredOrders,
   fetchProductsCloud,
@@ -41,6 +45,9 @@ import {
   fetchCategoriesCloud,
   addCategoryCloud,
   deleteCategoryCloud,
+  fetchSubcategoriesCloud,
+  addSubcategoryCloud,
+  deleteSubcategoryCloud,
   fetchOrdersCloud,
   updateOrderStatusCloud,
   updateOrderCloud,
@@ -59,6 +66,9 @@ export default function JadarAdminPage() {
   const [products, setProducts] = useState<Array<Product>>([]);
   const [categories, setCategories] = useState<Array<string>>(DEFAULT_CATEGORIES);
   const [newCategoryName, setNewCategoryName] = useState('');
+  const [subcategories, setSubcategories] = useState<Array<SubcategoryItem>>(DEFAULT_SUBCATEGORIES);
+  const [newSubcategoryName, setNewSubcategoryName] = useState('');
+  const [subcategory, setSubcategory] = useState<string>('');
   const [orders, setOrders] = useState<Array<OrderRecord>>([]);
   const [savedNotice, setSavedNotice] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -83,10 +93,12 @@ export default function JadarAdminPage() {
     if (auth === 'true') setIsAuthenticated(true);
     setProducts(getStoredProducts());
     setCategories(getStoredCategories());
+    setSubcategories(getStoredSubcategories());
     setOrders(getStoredOrders());
 
     fetchProductsCloud().then(setProducts);
     fetchCategoriesCloud().then(setCategories);
+    fetchSubcategoriesCloud().then(setSubcategories);
     fetchOrdersCloud().then(setOrders);
   }, []);
   const handlePinChange = (val: string) => {
@@ -129,6 +141,7 @@ export default function JadarAdminPage() {
     saveStoredCategories(updated);
     addCategoryCloud(clean);
     setCategory(clean);
+    setSubcategory('');
     setNewCategoryName('');
     notifySaved();
   };
@@ -139,7 +152,44 @@ export default function JadarAdminPage() {
     setCategories(updated);
     saveStoredCategories(updated);
     deleteCategoryCloud(catToRemove);
-    if (category === catToRemove) setCategory(updated[0]);
+    if (category === catToRemove) {
+      setCategory(updated[0]);
+      setSubcategory('');
+    }
+    notifySaved();
+  };
+
+  const handleAddSubcategory = () => {
+    const clean = newSubcategoryName.trim();
+    if (!clean) return;
+    const exists = subcategories.find(
+      (s) => s.categoryName === category && s.name.toLowerCase() === clean.toLowerCase()
+    );
+    if (exists) {
+      setSubcategory(exists.name);
+      setNewSubcategoryName('');
+      return;
+    }
+    const newItem: SubcategoryItem = {
+      id: `sub-${Date.now()}`,
+      categoryName: category,
+      name: clean,
+    };
+    const updated = [...subcategories, newItem];
+    setSubcategories(updated);
+    saveStoredSubcategories(updated);
+    addSubcategoryCloud(newItem);
+    setSubcategory(clean);
+    setNewSubcategoryName('');
+    notifySaved();
+  };
+
+  const handleDeleteSubcategory = (idToRemove: string, subName: string) => {
+    const updated = subcategories.filter((s) => s.id !== idToRemove);
+    setSubcategories(updated);
+    saveStoredSubcategories(updated);
+    deleteSubcategoryCloud(idToRemove);
+    if (subcategory === subName) setSubcategory('');
     notifySaved();
   };
 
@@ -147,6 +197,7 @@ export default function JadarAdminPage() {
     setEditingId(null);
     setName('');
     setCategory(categories[0] || 'Juguetes');
+    setSubcategory('');
     setAgeRange('Todo público');
     setPrice('');
     setOldPrice('');
@@ -164,6 +215,7 @@ export default function JadarAdminPage() {
     setEditingId(item.id);
     setName(item.name);
     setCategory(item.category);
+    setSubcategory(item.subcategory || '');
     setAgeRange(item.ageRange);
     setPrice(String(item.price));
     setOldPrice(item.oldPrice ? String(item.oldPrice) : '');
@@ -211,7 +263,7 @@ export default function JadarAdminPage() {
     reader.readAsDataURL(file);
   };
 
-  const handleSaveProduct = (e: React.FormEvent) => {
+  const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name || !price) return;
 
@@ -220,6 +272,7 @@ export default function JadarAdminPage() {
       id: editingId || `jt-${Date.now()}`,
       name,
       category,
+      subcategory: subcategory.trim() || undefined,
       ageRange,
       price: numPrice,
       oldPrice: oldPrice ? Number(oldPrice) : undefined,
@@ -239,13 +292,17 @@ export default function JadarAdminPage() {
       },
     };
 
+    const okCloud = await upsertProductCloud(productData);
+    if (!okCloud) {
+      alert('⚠️ No se pudo guardar en la nube. Revisa tu conexión o las claves de Supabase en Vercel.');
+    }
+
     const updated = editingId
       ? products.map((p) => (p.id === editingId ? productData : p))
       : [productData, ...products];
 
     setProducts(updated);
     saveStoredProducts(updated);
-    upsertProductCloud(productData);
     notifySaved();
     resetForm();
   };
@@ -307,7 +364,6 @@ export default function JadarAdminPage() {
     setEditingOrder(null);
     notifySaved();
   };
-
   const exportAccountingCSV = () => {
     if (orders.length === 0) return;
     const headers = [
@@ -367,9 +423,12 @@ export default function JadarAdminPage() {
     saveStoredProducts(INITIAL_PRODUCTS);
     setCategories(DEFAULT_CATEGORIES);
     saveStoredCategories(DEFAULT_CATEGORIES);
+    setSubcategories(DEFAULT_SUBCATEGORIES);
+    saveStoredSubcategories(DEFAULT_SUBCATEGORIES);
     resetForm();
     notifySaved();
   };
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-sky-50 via-white to-red-50/50 flex items-center justify-center p-4">
@@ -458,7 +517,7 @@ export default function JadarAdminPage() {
                 Panel Empresarial
               </h1>
               <p className="text-[11px] sm:text-xs text-slate-500">
-                Catálogo, bodega y contabilidad en tiempo real
+                Catálogo, subcategorías, bodega y contabilidad
               </p>
             </div>
           </div>
@@ -550,44 +609,108 @@ export default function JadarAdminPage() {
                 <input
                   type="text"
                   required
-                  placeholder="Ej. Bafle Cabina 15 / Forro iPhone"
+                  placeholder="Ej. Scooter Eléctrico / iPhone 15 Pro"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full px-3.5 py-2 rounded-xl bg-sky-50/70 border border-sky-200 text-sm"
                 />
               </div>
 
-              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5">
-                <label className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
-                  <Tag className="w-3.5 h-3.5 text-red-500" /> Categoría
-                </label>
-                <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-800"
-                >
-                  {categories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-
-                <div className="flex gap-1.5">
-                  <input
-                    type="text"
-                    placeholder="Nueva categoría (ej. Audífonos)"
-                    value={newCategoryName}
-                    onChange={(e) => setNewCategoryName(e.target.value)}
-                    className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddCategory}
-                    className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-extrabold transition"
+              <div className="p-3 rounded-2xl bg-slate-50 border border-slate-200 space-y-3">
+                <div className="space-y-2">
+                  <label className="text-xs font-extrabold text-slate-700 flex items-center gap-1.5">
+                    <Tag className="w-3.5 h-3.5 text-red-500" /> Categoría Principal
+                  </label>
+                  <select
+                    value={category}
+                    onChange={(e) => {
+                      setCategory(e.target.value);
+                      setSubcategory('');
+                    }}
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-800"
                   >
-                    + Crear
-                  </button>
+                    {categories.map((cat) => (
+                      <option key={cat} value={cat}>
+                        {cat}
+                      </option>
+                    ))}
+                  </select>
+
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="Nueva categoría (ej. Audífonos)"
+                      value={newCategoryName}
+                      onChange={(e) => setNewCategoryName(e.target.value)}
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCategory}
+                      className="px-3 py-1.5 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-extrabold transition"
+                    >
+                      + Crear
+                    </button>
+                  </div>
+                </div>
+
+                <div className="pt-2 border-t border-slate-200 space-y-2">
+                  <label className="text-xs font-extrabold text-slate-700 block">
+                    Subcategoría de {category} (Opcional)
+                  </label>
+                  <select
+                    value={subcategory}
+                    onChange={(e) => setSubcategory(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-800"
+                  >
+                    <option value="">-- Sin subcategoría --</option>
+                    {subcategories
+                      .filter((s) => s.categoryName === category)
+                      .map((sub) => (
+                        <option key={sub.id} value={sub.name}>
+                          {sub.name}
+                        </option>
+                      ))}
+                  </select>
+
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      placeholder={`Nueva en ${category} (ej. Muñecas)`}
+                      value={newSubcategoryName}
+                      onChange={(e) => setNewSubcategoryName(e.target.value)}
+                      className="flex-1 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddSubcategory}
+                      className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-extrabold transition"
+                    >
+                      + Sub
+                    </button>
+                  </div>
+
+                  {subcategories.filter((s) => s.categoryName === category).length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {subcategories
+                        .filter((s) => s.categoryName === category)
+                        .map((sub) => (
+                          <span
+                            key={sub.id}
+                            className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold"
+                          >
+                            {sub.name}
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteSubcategory(sub.id, sub.name)}
+                              className="text-slate-400 hover:text-red-500 font-black"
+                            >
+                              ×
+                            </button>
+                          </span>
+                        ))}
+                    </div>
+                  )}
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
@@ -818,7 +941,8 @@ export default function JadarAdminPage() {
                       />
                                             <div>
                         <span className="text-[10px] font-bold uppercase text-sky-600">
-                          {item.category} • Stock: {item.stock ?? 0}
+                          {item.category}
+                          {item.subcategory ? ` › ${item.subcategory}` : ''} • Stock: {item.stock ?? 0}
                         </span>
                         <h3 className="font-bold text-sm text-slate-900">
                           {item.name}

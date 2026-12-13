@@ -10,10 +10,28 @@ export const DEFAULT_CATEGORIES: Array<string> = [
   'Tablets y Celulares',
 ];
 
+export interface SubcategoryItem {
+  id: string;
+  categoryName: string;
+  name: string;
+}
+
+export const DEFAULT_SUBCATEGORIES: Array<SubcategoryItem> = [
+  { id: 'sub-1', categoryName: 'Juguetes', name: 'Muñecas' },
+  { id: 'sub-2', categoryName: 'Juguetes', name: 'Muñecos' },
+  { id: 'sub-3', categoryName: 'Juguetes', name: 'Monopatín' },
+  { id: 'sub-4', categoryName: 'Juguetes', name: 'Scooter eléctricos' },
+  { id: 'sub-5', categoryName: 'Tablets y Celulares', name: 'iPhone' },
+  { id: 'sub-6', categoryName: 'Tablets y Celulares', name: 'Samsung' },
+  { id: 'sub-7', categoryName: 'Tablets y Celulares', name: 'Xiaomi' },
+  { id: 'sub-8', categoryName: 'Tablets y Celulares', name: 'Tablets' },
+];
+
 export interface Product {
   id: string;
   name: string;
   category: string;
+  subcategory?: string;
   ageRange: string;
   price: number;
   oldPrice?: number;
@@ -54,12 +72,14 @@ export const INITIAL_PRODUCTS: Array<Product> = [];
 
 export const STORAGE_KEY = 'jadartechtoys_catalog_v5';
 export const CATEGORIES_STORAGE_KEY = 'jadartechtoys_categories_v2';
+export const SUBCATEGORIES_STORAGE_KEY = 'jadartechtoys_subcategories_v1';
 export const ORDERS_STORAGE_KEY = 'jadartechtoys_orders_v2';
 function mapRowToProduct(row: Record<string, unknown>): Product {
   return {
     id: String(row.id),
     name: String(row.name),
     category: String(row.category),
+    subcategory: row.subcategory ? String(row.subcategory) : undefined,
     ageRange: String(row.age_range || 'Todo público'),
     price: Number(row.price || 0),
     oldPrice: row.old_price ? Number(row.old_price) : undefined,
@@ -82,6 +102,7 @@ function mapProductToRow(p: Product) {
     id: p.id,
     name: p.name,
     category: p.category,
+    subcategory: p.subcategory ?? null,
     age_range: p.ageRange,
     price: p.price,
     old_price: p.oldPrice ?? null,
@@ -133,6 +154,7 @@ export async function deleteProductCloud(id: string): Promise<boolean> {
   }
   return false;
 }
+
 export async function fetchCategoriesCloud(): Promise<Array<string>> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
@@ -167,6 +189,46 @@ export async function deleteCategoryCloud(name: string): Promise<boolean> {
   return false;
 }
 
+export async function fetchSubcategoriesCloud(): Promise<Array<SubcategoryItem>> {
+  if (isSupabaseConfigured && supabase) {
+    const { data, error } = await supabase
+      .from('subcategories')
+      .select('*')
+      .order('created_at', { ascending: true });
+
+    if (!error && data && data.length > 0) {
+      const mapped = data.map((r) => ({
+        id: String(r.id),
+        categoryName: String(r.category_name),
+        name: String(r.name),
+      }));
+      saveStoredSubcategories(mapped);
+      return mapped;
+    }
+  }
+  return getStoredSubcategories();
+}
+
+export async function addSubcategoryCloud(item: SubcategoryItem): Promise<boolean> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase
+      .from('subcategories')
+      .upsert(
+        { id: item.id, category_name: item.categoryName, name: item.name },
+        { onConflict: 'id' }
+      );
+    return !error;
+  }
+  return false;
+}
+
+export async function deleteSubcategoryCloud(id: string): Promise<boolean> {
+  if (isSupabaseConfigured && supabase) {
+    const { error } = await supabase.from('subcategories').delete().eq('id', id);
+    return !error;
+  }
+  return false;
+}
 export async function fetchOrdersCloud(): Promise<Array<OrderRecord>> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
@@ -230,6 +292,7 @@ export async function clearAllOrdersCloud() {
     await supabase.from('orders').delete().neq('id', '');
   }
 }
+
 export async function registerOrderCloud(order: OrderRecord, updatedProducts: Array<Product>) {
   if (isSupabaseConfigured && supabase) {
     await supabase.from('orders').insert({
@@ -273,6 +336,23 @@ export function getStoredCategories(): Array<string> {
 export function saveStoredCategories(categories: Array<string>) {
   if (typeof window === 'undefined') return;
   localStorage.setItem(CATEGORIES_STORAGE_KEY, JSON.stringify(categories));
+}
+
+export function getStoredSubcategories(): Array<SubcategoryItem> {
+  if (typeof window === 'undefined') return DEFAULT_SUBCATEGORIES;
+  try {
+    const saved = localStorage.getItem(SUBCATEGORIES_STORAGE_KEY);
+    if (!saved) return DEFAULT_SUBCATEGORIES;
+    const parsed = JSON.parse(saved);
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_SUBCATEGORIES;
+  } catch {
+    return DEFAULT_SUBCATEGORIES;
+  }
+}
+
+export function saveStoredSubcategories(items: Array<SubcategoryItem>) {
+  if (typeof window === 'undefined') return;
+  localStorage.setItem(SUBCATEGORIES_STORAGE_KEY, JSON.stringify(items));
 }
 
 export function getStoredProducts(): Array<Product> {
