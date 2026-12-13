@@ -34,7 +34,6 @@ import {
   fetchSubcategoriesCloud,
   registerOrderAndDeductStock,
 } from '../data/products';
-
 import Snowfall from '../components/Snowfall';
 import GiftFinderModal from '../components/GiftFinderModal';
 import TechSpecsModal from '../components/TechSpecsModal';
@@ -42,11 +41,10 @@ import TechSpecsModal from '../components/TechSpecsModal';
 export default function JadarTechtoysHome() {
   const [products, setProducts] = useState<Array<Product>>(INITIAL_PRODUCTS);
   const [categories, setCategories] = useState<Array<string>>(DEFAULT_CATEGORIES);
+  const [subcategories, setSubcategories] = useState<Array<SubcategoryItem>>(DEFAULT_SUBCATEGORIES);
   const [search, setSearch] = useState('');
   const [activeCategory, setActiveCategory] = useState('Todos');
-    const [subcategories, setSubcategories] = useState<Array<SubcategoryItem>>(DEFAULT_SUBCATEGORIES);
   const [activeSubcategory, setActiveSubcategory] = useState('Todas');
-
   const [cart, setCart] = useState<Array<{ product: Product; qty: number }>>([]);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [isFinderOpen, setIsFinderOpen] = useState(false);
@@ -64,19 +62,19 @@ export default function JadarTechtoysHome() {
   useEffect(() => {
     setProducts(getStoredProducts());
     setCategories(getStoredCategories());
-    fetchProductsCloud().then((cloudProds) => {
-      if (cloudProds.length > 0) setProducts(cloudProds);
-          setSubcategories(getStoredSubcategories());
-    fetchSubcategoriesCloud().then((cloudSubs) => {
-      if (cloudSubs.length > 0) setSubcategories(cloudSubs);
-    });
+    setSubcategories(getStoredSubcategories());
 
+    fetchProductsCloud().then((cloudProds) => {
+      if (cloudProds && cloudProds.length > 0) setProducts(cloudProds);
     });
     fetchCategoriesCloud().then((cloudCats) => {
-      if (cloudCats.length > 0) setCategories(cloudCats);
+      if (cloudCats && cloudCats.length > 0) setCategories(cloudCats);
+    });
+    fetchSubcategoriesCloud().then((cloudSubs) => {
+      if (cloudSubs && cloudSubs.length > 0) setSubcategories(cloudSubs);
     });
   }, []);
-     const filteredProducts = products.filter((p) => {
+  const filteredProducts = products.filter((p) => {
     const prodCat = (p.category || '').trim().toLowerCase();
     const selCat = activeCategory.trim().toLowerCase();
     const matchesCat = activeCategory === 'Todos' || prodCat === selCat;
@@ -101,8 +99,6 @@ export default function JadarTechtoysHome() {
   const currentCategorySubcategories = subcategories.filter(
     (s) => s.categoryName.trim().toLowerCase() === activeCategory.trim().toLowerCase()
   );
-
-
 
   const addToCart = (product: Product) => {
     const availableStock = product.stock ?? 0;
@@ -233,12 +229,12 @@ export default function JadarTechtoysHome() {
       </div>
 
       <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-lg border-b border-sky-100 shadow-sm">
-        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2.5 sm:py-3.5 flex flex-wrap items-center justify-between gap-2">
-          <Link href="/" className="flex items-center shrink-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-4 py-2 sm:py-3 flex flex-wrap items-center justify-between gap-2">
+          <Link href="/" className="flex items-center shrink-0 py-0.5">
             <img
               src="/logo-jadar-navidad.png"
               alt="JadarTechtoys"
-              className="h-20 sm:h-26 md:h-28 w-auto object-contain"
+              className="h-16 sm:h-20 md:h-24 w-auto object-contain transition-transform duration-300 hover:scale-105"
             />
           </Link>
 
@@ -307,7 +303,7 @@ export default function JadarTechtoysHome() {
             🎅 Navidad Full Tecnología & Juguetes
           </span>
           <h1 className="text-2xl sm:text-4xl md:text-5xl font-black text-slate-900 leading-tight">
-            Lo mejor de la Navidad En {' '}
+            La magia de la Navidad en{' '}
             <span className="text-red-500">juguetes y full tecnología</span>
           </h1>
           <p className="text-slate-600 text-xs sm:text-base md:text-lg max-w-2xl mx-auto">
@@ -360,7 +356,7 @@ export default function JadarTechtoysHome() {
         </div>
       </section>
       <main id="catalogo" className="max-w-7xl mx-auto px-3 sm:px-4 pb-20">
-                <div className="space-y-3 mb-5 sm:mb-8">
+        <div className="space-y-3 mb-5 sm:mb-8">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
             <h2 className="text-lg sm:text-2xl font-black text-slate-800">
               Catálogo Destacado 🎁
@@ -410,7 +406,115 @@ export default function JadarTechtoysHome() {
             </motion.div>
           )}
         </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-2.5 sm:gap-6">
+          {filteredProducts.map((product) => {
+            const isComparing = compareList.some((p) => p.id === product.id);
+            const currentStock = product.stock ?? 0;
+            const isOutOfStock = currentStock <= 0;
 
+            return (
+              <motion.div
+                key={product.id}
+                whileHover={{ y: -4 }}
+                className="bg-white rounded-2xl sm:rounded-3xl p-2.5 sm:p-4 border border-sky-100 shadow-sm sm:shadow-md hover:shadow-xl transition flex flex-col justify-between"
+              >
+                <div>
+                  <div
+                    onClick={() => setSelectedProduct(product)}
+                    className="relative aspect-square rounded-xl sm:rounded-2xl overflow-hidden bg-sky-50 mb-2.5 sm:mb-4 cursor-pointer group"
+                  >
+                    <img
+                      src={product.image}
+                      alt={product.name}
+                      className={`w-full h-full object-cover group-hover:scale-105 transition duration-300 ${
+                        isOutOfStock ? 'opacity-50 grayscale' : ''
+                      }`}
+                    />
+                    {isOutOfStock ? (
+                      <span className="absolute top-2 left-2 bg-slate-800 text-white text-[10px] sm:text-xs font-extrabold px-2 sm:px-3 py-0.5 sm:py-1 rounded-full shadow">
+                        Agotado
+                      </span>
+                    ) : (
+                      product.badge && (
+                        <span className="absolute top-2 left-2 bg-white/95 backdrop-blur-sm text-red-600 text-[10px] sm:text-xs font-extrabold px-2 sm:px-3 py-0.5 sm:py-1 rounded-full shadow">
+                          {product.badge}
+                        </span>
+                      )
+                    )}
+                    <span className="hidden sm:inline-block absolute bottom-2.5 right-2.5 bg-emerald-500 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-lg">
+                      {product.ageRange}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-[10px] sm:text-xs font-bold text-sky-600 uppercase truncate max-w-[115px] sm:max-w-[165px]">
+                      {product.category}
+                      {product.subcategory ? ` › ${product.subcategory}` : ''}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => setSelectedProduct(product)}
+                        className="text-[10px] sm:text-[11px] font-bold text-slate-500 hover:text-sky-600 flex items-center gap-0.5 bg-slate-100 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md sm:rounded-lg transition"
+                      >
+                        <Cpu className="w-3 h-3" /> <span className="hidden sm:inline">Ficha</span>
+                      </button>
+                      <button
+                        onClick={() => toggleCompare(product)}
+                        className={`text-[10px] sm:text-[11px] font-bold px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-md sm:rounded-lg transition ${
+                          isComparing
+                            ? 'bg-sky-500 text-white'
+                            : 'bg-slate-100 text-slate-500 hover:text-sky-600'
+                        }`}
+                      >
+                        {isComparing ? '✓' : '+'}
+                      </button>
+                    </div>
+                  </div>
+
+                  <h3
+                    onClick={() => setSelectedProduct(product)}
+                    className="text-xs sm:text-base md:text-lg font-extrabold text-slate-800 mt-1 cursor-pointer hover:text-red-500 transition line-clamp-2 leading-snug"
+                  >
+                    {product.name}
+                  </h3>
+                  <p className="hidden sm:block text-xs text-slate-500 mt-1 line-clamp-2">
+                    {product.description}
+                  </p>
+                  {!isOutOfStock && currentStock <= 5 && (
+                    <p className="text-[10px] sm:text-[11px] font-bold text-amber-600 mt-1">
+                      ⚡ Quedan {currentStock}
+                    </p>
+                  )}
+                </div>
+
+                <div className="mt-2.5 sm:mt-4 pt-2.5 sm:pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    {product.oldPrice && (
+                      <span className="text-[10px] sm:text-xs text-slate-400 line-through block leading-none">
+                        ${product.oldPrice.toLocaleString('es-CO')}
+                      </span>
+                    )}
+                    <span className="text-sm sm:text-lg font-black text-slate-900">
+                      ${product.price.toLocaleString('es-CO')}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => addToCart(product)}
+                    disabled={isOutOfStock}
+                    className={`w-full sm:w-auto justify-center px-2.5 sm:px-3.5 py-2 sm:py-2.5 rounded-xl sm:rounded-2xl shadow-sm transition flex items-center gap-1 font-bold text-[11px] sm:text-xs ${
+                      isOutOfStock
+                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed shadow-none'
+                        : 'bg-red-500 hover:bg-red-600 text-white shadow-red-100'
+                    }`}
+                  >
+                    <Plus className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                    <span>{isOutOfStock ? 'Agotado' : 'Agregar'}</span>
+                  </button>
+                </div>
+              </motion.div>
+            );
+          })}
+        </div>
       </main>
       {isCartOpen && (
         <div className="fixed inset-0 z-50 flex justify-end bg-black/30 backdrop-blur-sm">
@@ -631,7 +735,7 @@ export default function JadarTechtoysHome() {
             <img
               src="/logo-jadar-navidad.png"
               alt="JadarTechtoys"
-              className="h-14 w-auto object-contain"
+              className="h-24 sm:h-28 w-auto object-contain"
             />
             <p className="text-xs text-slate-500 leading-relaxed">
               Tienda especializada en juguetes y full tecnología: bafles, televisores, cargadores, forros y accesorios.
@@ -681,7 +785,6 @@ export default function JadarTechtoysHome() {
           © 2026 JadarTechtoys • Todos los derechos reservados ✨
         </div>
       </footer>
-
       <GiftFinderModal
         isOpen={isFinderOpen}
         onClose={() => setIsFinderOpen(false)}
