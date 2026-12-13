@@ -49,11 +49,12 @@ export interface OrderRecord {
   profit: number;
   status: 'Pendiente' | 'Completado';
 }
-export const INITIAL_PRODUCTS: Array<Product> = [];
-export const STORAGE_KEY = 'jadartechtoys_catalog_v4';
-export const CATEGORIES_STORAGE_KEY = 'jadartechtoys_categories_v1';
-export const ORDERS_STORAGE_KEY = 'jadartechtoys_orders_v1';
 
+export const INITIAL_PRODUCTS: Array<Product> = [];
+
+export const STORAGE_KEY = 'jadartechtoys_catalog_v5';
+export const CATEGORIES_STORAGE_KEY = 'jadartechtoys_categories_v2';
+export const ORDERS_STORAGE_KEY = 'jadartechtoys_orders_v2';
 function mapRowToProduct(row: Record<string, unknown>): Product {
   return {
     id: String(row.id),
@@ -110,19 +111,28 @@ export async function fetchProductsCloud(): Promise<Array<Product>> {
   return getStoredProducts();
 }
 
-
-export async function upsertProductCloud(product: Product) {
+export async function upsertProductCloud(product: Product): Promise<boolean> {
   if (isSupabaseConfigured && supabase) {
-    await supabase.from('products').upsert(mapProductToRow(product));
+    const { error } = await supabase
+      .from('products')
+      .upsert(mapProductToRow(product), { onConflict: 'id' });
+
+    if (error) {
+      console.error('Error guardando producto en Supabase:', error.message);
+      return false;
+    }
+    return true;
   }
+  return false;
 }
 
-export async function deleteProductCloud(id: string) {
+export async function deleteProductCloud(id: string): Promise<boolean> {
   if (isSupabaseConfigured && supabase) {
-    await supabase.from('products').delete().eq('id', id);
+    const { error } = await supabase.from('products').delete().eq('id', id);
+    return !error;
   }
+  return false;
 }
-
 export async function fetchCategoriesCloud(): Promise<Array<string>> {
   if (isSupabaseConfigured && supabase) {
     const { data, error } = await supabase
@@ -131,22 +141,30 @@ export async function fetchCategoriesCloud(): Promise<Array<string>> {
       .order('created_at', { ascending: true });
 
     if (!error && data && data.length > 0) {
-      return data.map((r) => String(r.name));
+      const names = data.map((r) => String(r.name));
+      saveStoredCategories(names);
+      return names;
     }
   }
   return getStoredCategories();
 }
 
-export async function addCategoryCloud(name: string) {
+export async function addCategoryCloud(name: string): Promise<boolean> {
   if (isSupabaseConfigured && supabase) {
-    await supabase.from('categories').upsert({ name });
+    const { error } = await supabase
+      .from('categories')
+      .upsert({ name }, { onConflict: 'name' });
+    return !error;
   }
+  return false;
 }
 
-export async function deleteCategoryCloud(name: string) {
+export async function deleteCategoryCloud(name: string): Promise<boolean> {
   if (isSupabaseConfigured && supabase) {
-    await supabase.from('categories').delete().eq('name', name);
+    const { error } = await supabase.from('categories').delete().eq('name', name);
+    return !error;
   }
+  return false;
 }
 
 export async function fetchOrdersCloud(): Promise<Array<OrderRecord>> {
@@ -157,7 +175,7 @@ export async function fetchOrdersCloud(): Promise<Array<OrderRecord>> {
       .order('created_at', { ascending: false });
 
     if (!error && data) {
-      return data.map((r) => ({
+      const mapped = data.map((r) => ({
         id: String(r.id),
         date: String(r.date),
         customerName: String(r.customer_name),
@@ -170,6 +188,8 @@ export async function fetchOrdersCloud(): Promise<Array<OrderRecord>> {
         profit: Number(r.profit || 0),
         status: (r.status as OrderRecord['status']) || 'Pendiente',
       }));
+      saveStoredOrders(mapped);
+      return mapped;
     }
   }
   return getStoredOrders();
@@ -181,6 +201,35 @@ export async function updateOrderStatusCloud(id: string, status: OrderRecord['st
   }
 }
 
+export async function updateOrderCloud(order: OrderRecord) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase
+      .from('orders')
+      .update({
+        customer_name: order.customerName,
+        customer_city: order.customerCity,
+        customer_address: order.customerAddress,
+        payment_method: order.paymentMethod,
+        delivery_method: order.deliveryMethod,
+        total: order.total,
+        profit: order.profit,
+        status: order.status,
+      })
+      .eq('id', order.id);
+  }
+}
+
+export async function deleteOrderCloud(id: string) {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('orders').delete().eq('id', id);
+  }
+}
+
+export async function clearAllOrdersCloud() {
+  if (isSupabaseConfigured && supabase) {
+    await supabase.from('orders').delete().neq('id', '');
+  }
+}
 export async function registerOrderCloud(order: OrderRecord, updatedProducts: Array<Product>) {
   if (isSupabaseConfigured && supabase) {
     await supabase.from('orders').insert({
@@ -232,7 +281,7 @@ export function getStoredProducts(): Array<Product> {
     const saved = localStorage.getItem(STORAGE_KEY);
     if (!saved) return INITIAL_PRODUCTS;
     const parsed = JSON.parse(saved);
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : INITIAL_PRODUCTS;
+    return Array.isArray(parsed) ? parsed : INITIAL_PRODUCTS;
   } catch {
     return INITIAL_PRODUCTS;
   }
@@ -277,34 +326,4 @@ export function registerOrderAndDeductStock(order: OrderRecord) {
 
   registerOrderCloud(order, updatedProducts);
   return updatedProducts;
-  
-}
-export async function updateOrderCloud(order: OrderRecord) {
-  if (isSupabaseConfigured && supabase) {
-    await supabase
-      .from('orders')
-      .update({
-        customer_name: order.customerName,
-        customer_city: order.customerCity,
-        customer_address: order.customerAddress,
-        payment_method: order.paymentMethod,
-        delivery_method: order.deliveryMethod,
-        total: order.total,
-        profit: order.profit,
-        status: order.status,
-      })
-      .eq('id', order.id);
-  }
-}
-
-export async function deleteOrderCloud(id: string) {
-  if (isSupabaseConfigured && supabase) {
-    await supabase.from('orders').delete().eq('id', id);
-  }
-}
-
-export async function clearAllOrdersCloud() {
-  if (isSupabaseConfigured && supabase) {
-    await supabase.from('orders').delete().neq('id', '');
-  }
 }
