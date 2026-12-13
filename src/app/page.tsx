@@ -274,7 +274,7 @@ export default function JadarTechtoysHome() {
             🎅 Navidad Full Tecnología & Juguetes
           </span>
           <h1 className="text-2xl sm:text-4xl md:text-5xl font-black text-slate-900 leading-tight">
-            Lo mejor de la Navidad {' '}
+            Lo mejor de la Navidad En {' '}
             <span className="text-red-500">juguetes y full tecnología</span>
           </h1>
           <p className="text-slate-600 text-xs sm:text-base md:text-lg max-w-2xl mx-auto">
