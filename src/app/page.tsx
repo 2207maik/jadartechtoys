@@ -76,22 +76,32 @@ export default function JadarTechtoysHome() {
       if (cloudCats.length > 0) setCategories(cloudCats);
     });
   }, []);
-   const filteredProducts = products.filter((p) => {
-    const matchesCat = activeCategory === 'Todos' || p.category === activeCategory;
+     const filteredProducts = products.filter((p) => {
+    const prodCat = (p.category || '').trim().toLowerCase();
+    const selCat = activeCategory.trim().toLowerCase();
+    const matchesCat = activeCategory === 'Todos' || prodCat === selCat;
+
+    const prodSub = (p.subcategory || '').trim().toLowerCase();
+    const selSub = activeSubcategory.trim().toLowerCase();
     const matchesSub =
       activeCategory === 'Todos' ||
       activeSubcategory === 'Todas' ||
-      p.subcategory === activeSubcategory;
+      prodSub === selSub;
+
+    const q = search.trim().toLowerCase();
     const matchesSearch =
-      p.name.toLowerCase().includes(search.toLowerCase()) ||
-      p.description.toLowerCase().includes(search.toLowerCase()) ||
-      (p.subcategory && p.subcategory.toLowerCase().includes(search.toLowerCase()));
+      !q ||
+      (p.name || '').toLowerCase().includes(q) ||
+      (p.description || '').toLowerCase().includes(q) ||
+      prodSub.includes(q);
+
     return matchesCat && matchesSub && matchesSearch;
   });
 
   const currentCategorySubcategories = subcategories.filter(
-    (s) => s.categoryName === activeCategory
+    (s) => s.categoryName.trim().toLowerCase() === activeCategory.trim().toLowerCase()
   );
+
 
 
   const addToCart = (product: Product) => {
